@@ -1,10 +1,8 @@
-import { unlink } from 'node:fs/promises';
-import path from 'node:path';
 import { type PrismaClient } from '@prisma/client';
 
-import { getUploadDir } from '~/server/uploads';
+import { deleteUploads } from '~/server/uploadStorage';
 
-/** Remove only a locally uploaded avatar belonging to this user, never shared receipts. */
+/** Remove only an uploaded avatar belonging to this user, never shared receipts. */
 export const deleteAccountAvatar = async (
   db: PrismaClient,
   userId: number,
@@ -21,15 +19,5 @@ export const deleteAccountAvatar = async (
   if (references.some((count) => 0 < count)) {
     return;
   }
-  const remove = async (key: string) => {
-    try {
-      await unlink(path.join(getUploadDir(), key));
-    } catch (error) {
-      if (error instanceof Error && 'code' in error && 'ENOENT' === error.code) {
-        return;
-      }
-      throw error;
-    }
-  };
-  await Promise.all([remove(image), remove(image.replace('.webp', '-thumb.webp'))]);
+  await deleteUploads([image, image.replace('.webp', '-thumb.webp')]);
 };

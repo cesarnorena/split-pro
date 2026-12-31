@@ -1,9 +1,8 @@
-import fs from 'node:fs/promises';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { getServerSession } from 'next-auth/next';
 
 import { authOptions } from '~/server/auth';
-import { resolveUploadPath } from '~/server/uploads';
+import { readUpload } from '~/server/uploadStorage';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if ('GET' !== req.method) {
@@ -21,20 +20,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).send('Invalid path');
   }
 
-  const resolved = await resolveUploadPath(pathParts);
-  if ('forbidden' === resolved.status) {
+  const upload = await readUpload(pathParts);
+  if ('forbidden' === upload.status) {
     return res.status(403).send('Forbidden');
   }
-  if ('not-found' === resolved.status) {
+  if ('not-found' === upload.status) {
     return res.status(404).send('File not found');
   }
-  const filePath = resolved.path;
 
   res.setHeader('Content-Type', 'image/webp');
   res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
 
-  const fileStream = await fs
-    .open(filePath, 'r')
-    .then((fileHandle) => fileHandle.createReadStream());
-  fileStream.pipe(res);
+  return res.send(upload.body);
 }

@@ -8,6 +8,14 @@ const recurrenceTimeSchema = z
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'RECURRENCE_TIME must use HH:mm (00:00–23:59)')
   .default('00:00');
 
+// Vercel functions reject request bodies over 4.5 MB.
+const DEFAULT_UPLOAD_MAX_FILE_SIZE_MB = process.env.VERCEL ? 4 : 10;
+const DEFAULT_STORAGE_BUCKET = 'splitpro-uploads';
+
+// VERCEL_URL has no scheme and names one deployment, so an explicit URL always wins over it.
+const withVercelUrl = (value: unknown) =>
+  value || !process.env.VERCEL_URL ? value : `https://${process.env.VERCEL_URL}`;
+
 const apiKeysMaxPerUserSchema = z.coerce.number().int().positive().default(10);
 
 export const env = createEnv({
@@ -32,17 +40,8 @@ export const env = createEnv({
       }),
     DOCKER_OUTPUT: z.boolean().default(false),
     NEXTAUTH_SECRET: 'production' === process.env.NODE_ENV ? z.string() : z.string().optional(),
-    NEXTAUTH_URL: z.preprocess(
-      // This makes Vercel deployments not fail if you don't set NEXTAUTH_URL
-      // Since NextAuth.js automatically uses the VERCEL_URL if present.
-      (str) => process.env.VERCEL_URL ?? str,
-      // VERCEL_URL doesn't include `https` so it cant be validated as a URL
-      process.env.VERCEL ? z.string() : z.string().url(),
-    ),
-    NEXTAUTH_URL_INTERNAL: z.preprocess(
-      (str) => process.env.VERCEL_URL ?? str,
-      process.env.VERCEL ? z.string() : z.string().url(),
-    ),
+    NEXTAUTH_URL: z.preprocess(withVercelUrl, z.string().url()),
+    NEXTAUTH_URL_INTERNAL: z.preprocess(withVercelUrl, z.string().url()),
     RECURRENCE_TIME: recurrenceTimeSchema,
     CLEAR_CACHE_CRON_RULE: z.string().optional(),
     CACHE_RETENTION_INTERVAL: z.string().optional(),
@@ -91,8 +90,16 @@ export const env = createEnv({
     OIDC_WELL_KNOWN_URL: z.string().optional(),
     OIDC_ALLOW_DANGEROUS_EMAIL_LINKING: z.boolean().default(false),
     OAUTH_AUTO_REDIRECT: z.boolean().default(false),
-    UPLOAD_MAX_FILE_SIZE_MB: z.coerce.number().int().positive().default(10),
+    UPLOAD_MAX_FILE_SIZE_MB: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(DEFAULT_UPLOAD_MAX_FILE_SIZE_MB),
     UPLOAD_DIR: z.string().optional(),
+    // Vercel's file system is read-only, so uploads need Supabase Storage there.
+    SUPABASE_URL: process.env.VERCEL ? z.string().url() : z.string().url().optional(),
+    SUPABASE_SECRET_KEY: process.env.VERCEL ? z.string() : z.string().optional(),
+    SUPABASE_STORAGE_BUCKET: z.string().default(DEFAULT_STORAGE_BUCKET),
   },
 
   /**
@@ -172,8 +179,12 @@ export const env = createEnv({
     OAUTH_AUTO_REDIRECT: parseEnvBoolean(process.env.OAUTH_AUTO_REDIRECT),
     UPLOAD_MAX_FILE_SIZE_MB: process.env.UPLOAD_MAX_FILE_SIZE_MB
       ? Number(process.env.UPLOAD_MAX_FILE_SIZE_MB)
-      : 10,
+      : DEFAULT_UPLOAD_MAX_FILE_SIZE_MB,
     UPLOAD_DIR: process.env.UPLOAD_DIR,
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
+    // Skipping validation also skips Zod defaults; resolve the same default here.
+    SUPABASE_STORAGE_BUCKET: process.env.SUPABASE_STORAGE_BUCKET || DEFAULT_STORAGE_BUCKET,
     NEXT_PUBLIC_APP_VERSION: process.env.NEXT_PUBLIC_APP_VERSION,
     NEXT_PUBLIC_GIT_SHA: process.env.NEXT_PUBLIC_GIT_SHA,
   },

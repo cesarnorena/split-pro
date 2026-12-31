@@ -70,4 +70,13 @@ END IF;
 END $$;
 
 -- AddForeignKey
-ALTER TABLE "public"."ExpenseRecurrence" ADD CONSTRAINT "ExpenseRecurrence_jobId_fkey" FOREIGN KEY ("jobId") REFERENCES "cron"."job"("jobid") ON DELETE CASCADE ON UPDATE CASCADE;
+-- Managed providers such as Supabase own cron.job and only grant SELECT on it. The app always
+-- unschedules a job and deletes its recurrence together, so it works without the constraint.
+DO $$
+BEGIN
+IF has_table_privilege('cron.job', 'REFERENCES') THEN
+  ALTER TABLE "public"."ExpenseRecurrence" ADD CONSTRAINT "ExpenseRecurrence_jobId_fkey" FOREIGN KEY ("jobId") REFERENCES "cron"."job"("jobid") ON DELETE CASCADE ON UPDATE CASCADE;
+ELSE
+  RAISE NOTICE 'Skipping ExpenseRecurrence_jobId_fkey: no REFERENCES privilege on cron.job';
+END IF;
+END $$;

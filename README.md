@@ -150,6 +150,10 @@ We provide Docker images on DockerHub and GHCR.
 
 For setup instructions, see [docker/README.md](docker/README.md). For environment variables, see [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
+### Deployment on Vercel and Supabase
+
+See [docs/DEPLOY_VERCEL_SUPABASE.md](docs/DEPLOY_VERCEL_SUPABASE.md).
+
 ### Deployment as Proxmox LXC
 
 Thanks to @johanngrobe there is now also a Proxmox Community Script available [here](https://community-scripts.org/scripts/split-pro).

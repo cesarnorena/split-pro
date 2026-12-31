@@ -17,7 +17,8 @@ export const getBaseUrl = () => {
     return '';
   } // Browser should use relative url
   if (process.env.VERCEL_URL) {
-    return `https://${process.env.VERCEL_URL}`;
+    // VERCEL_URL names a single deployment, which Vercel's deployment protection may block.
+    return process.env.NEXTAUTH_URL ?? `https://${process.env.VERCEL_URL}`;
   } // SSR should use vercel url
   return `http://localhost:${process.env.PORT ?? 3000}`; // Dev SSR should use localhost
 };

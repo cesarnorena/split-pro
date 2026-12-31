@@ -5,6 +5,9 @@ import { loadTestEnvironment } from './src/tests/helpers/environment.ts';
 loadTestEnvironment();
 process.env.DATABASE_URL = getTestDatabaseUrl();
 process.env.SKIP_ENV_VALIDATION = '1';
+// Tests use the local upload directory and must never touch a configured Supabase bucket.
+delete process.env.SUPABASE_URL;
+delete process.env.SUPABASE_SECRET_KEY;
 // Keep schedules deterministic because skipped env validation also skips Zod defaults.
 process.env.RECURRENCE_TIME = '00:00';
 

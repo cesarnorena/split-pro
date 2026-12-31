@@ -68,8 +68,10 @@ At least one provider must be configured. SplitPro does not support username/pas
 - `ENABLE_USER_DISCOVERY`: Default `false`. Show an “Other users” section in the expense participant picker, including hidden friends and users without shared expenses. Excludes yourself and deleted accounts. Enable for private instances where all users may discover each other; this does not add friends to the balance dashboard.
 - `ENABLE_SENDING_INVITES`: Enable email invites (requires SMTP config).
 - `DISABLE_EMAIL_SIGNUP`: Disable email magic-link signup for new users.
-- `UPLOAD_MAX_FILE_SIZE_MB`: Maximum receipt upload size in MB. Used by both client-side pre-check and server-side upload limit. This is also the max size target for image compression, so increase it if you see bad resolution/quality. Default: `10`.
+- `UPLOAD_MAX_FILE_SIZE_MB`: Maximum receipt upload size in MB. Used by both client-side pre-check and server-side upload limit. This is also the max size target for image compression, so increase it if you see bad resolution/quality. Default: `10` (`4` on Vercel).
 - `UPLOAD_DIR`: Directory for uploaded receipts and avatars. Default: `uploads` in the app's working directory (`/app/uploads` in Docker). Set it when the app directory is read-only, e.g. on NixOS.
+- `SUPABASE_URL`, `SUPABASE_SECRET_KEY`: Store receipts and avatars in Supabase Storage instead of `UPLOAD_DIR`. Set both or neither. Required on Vercel; see [the deployment guide](DEPLOY_VERCEL_SUPABASE.md).
+- `SUPABASE_STORAGE_BUCKET`: Private bucket for uploads. Default: `splitpro-uploads`.
 - `API_KEYS_MAX_PER_USER`: Maximum number of [REST API](API.md) keys a user can create. Default: `10`.
 
 ## Optional variables

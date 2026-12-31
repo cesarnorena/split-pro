@@ -16,13 +16,14 @@ Run this in the Supabase SQL editor. Use a long random password.
 ```sql
 CREATE ROLE keepalive WITH LOGIN PASSWORD 'replace-with-a-long-random-password';
 GRANT CONNECT ON DATABASE postgres TO keepalive;
-GRANT USAGE ON SCHEMA public, cron TO keepalive;
+GRANT USAGE ON SCHEMA public TO keepalive;
 GRANT SELECT ON public."Expense" TO keepalive;
-GRANT SELECT ON cron.job TO keepalive;
 ```
 
-The role can only read those two tables, so a leaked secret can't change anything. If
-you'd rather skip this, the same pooled connection string the app uses also works.
+The role can only read the `Expense` table, so a leaked secret can't change anything.
+Don't grant it access to the `cron` schema: with pg_cron's default privileges, `USAGE`
+on `cron` is enough to schedule jobs. If you'd rather skip this, the same pooled
+connection string the app uses also works.
 
 ## 2. Build the connection string
 

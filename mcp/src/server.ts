@@ -63,16 +63,16 @@ const failure = (error: unknown): CallToolResult => {
 };
 
 /**
- * A 4xx that SplitPro itself sent (it carries a tRPC error code) means the
- * expense was rejected and not saved, and so does a rejected API key (401).
- * Anything else (timeout, dropped connection, 5xx, a proxy's own 4xx page, an
- * unreadable answer) can happen after SplitPro already saved it.
+ * A 4xx that SplitPro itself sent (it carries a tRPC error code, UNAUTHORIZED
+ * for a rejected API key too) means the expense was rejected and not saved.
+ * Anything else (timeout, dropped connection, 5xx, a proxy's own 4xx or 401
+ * page, an unreadable answer) can happen after SplitPro already saved it.
  */
 const isDefiniteFailure = (error: unknown): boolean =>
   error instanceof SplitProApiError &&
   400 <= error.status &&
   500 > error.status &&
-  (undefined !== error.code || 401 === error.status);
+  undefined !== error.code;
 
 const uncertainWrite = (error: unknown): CallToolResult => {
   const detail = failure(error).content[0];

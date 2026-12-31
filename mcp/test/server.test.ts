@@ -288,10 +288,21 @@ describe('SplitPro MCP server', () => {
     assert.equal(rejected.text, 'SplitPro API error (HTTP 400, BAD_REQUEST): Invalid group');
 
     // A 4xx without SplitPro's error code may come from a proxy, after SplitPro saved it.
-    fake.responses.set('expense.addOrEditExpense', { status: 404, body: {} });
-    const proxied = await call('splitpro_add_expense', expense);
-    assert.equal(proxied.isError, true);
-    assert.match(proxied.text, /outcome is unknown/);
+    for (const status of [404, 401]) {
+      fake.responses.set('expense.addOrEditExpense', { status, body: {} });
+      const proxied = await call('splitpro_add_expense', expense);
+      assert.equal(proxied.isError, true);
+      assert.match(proxied.text, /outcome is unknown/, `HTTP ${status}`);
+    }
+
+    // SplitPro's own key rejection carries its UNAUTHORIZED code and is definite.
+    fake.responses.set('expense.addOrEditExpense', {
+      status: 401,
+      body: { error: { message: 'UNAUTHORIZED', data: { code: 'UNAUTHORIZED' } } },
+    });
+    const unauthorized = await call('splitpro_add_expense', expense);
+    assert.equal(unauthorized.isError, true);
+    assert.doesNotMatch(unauthorized.text, /outcome is unknown/);
   });
 
   it('only accepts amounts as strings', async () => {

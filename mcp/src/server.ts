@@ -319,7 +319,7 @@ export const createSplitProServer = (client: SplitProClient): McpServer => {
         openWorldHint: true,
       },
     },
-    async (input) => {
+    async (input, { signal }) => {
       let plan: ExpensePlan;
       try {
         plan = planExpense(input);
@@ -346,6 +346,11 @@ export const createSplitProServer = (client: SplitProClient): McpServer => {
             ),
           );
         }
+      }
+      // The user.me lookup above awaits, so the client may have cancelled meanwhile. Stop
+      // before the write: a cancel that arrives after the POST can't undo the expense.
+      if (signal.aborted) {
+        return failure(new Error('Cancelled before anything was sent. Nothing was saved.'));
       }
       try {
         const result = await client.mutate<unknown>('expense.addOrEditExpense', [plan.payload]);

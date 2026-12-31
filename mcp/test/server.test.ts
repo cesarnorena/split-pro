@@ -32,6 +32,8 @@ const readBody = async (req: IncomingMessage) => {
 const startFakeSplitPro = async () => {
   const requests: RecordedRequest[] = [];
   const responses = new Map<string, { status: number; body: unknown }>();
+  /** Runs before the fake answers a procedure, e.g. to cancel or delay. */
+  const hooks = new Map<string, () => Promise<void>>();
 
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -45,6 +47,7 @@ const startFakeSplitPro = async () => {
       authorization: req.headers.authorization,
     });
 
+    await hooks.get(procedure)?.();
     const reply = responses.get(procedure) ?? {
       status: 200,
       body: { result: { data: { procedure } } },
@@ -55,7 +58,7 @@ const startFakeSplitPro = async () => {
 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
-  return { server, requests, responses, baseUrl: `http://127.0.0.1:${port}` };
+  return { server, requests, responses, hooks, baseUrl: `http://127.0.0.1:${port}` };
 };
 
 describe('SplitPro MCP server', () => {
@@ -80,6 +83,7 @@ describe('SplitPro MCP server', () => {
   beforeEach(() => {
     fake.requests.length = 0;
     fake.responses.clear();
+    fake.hooks.clear();
   });
 
   const call = async (name: string, args: Record<string, unknown> = {}) => {
@@ -369,6 +373,28 @@ describe('SplitPro MCP server', () => {
     assert.deepEqual(
       fake.requests.map(({ procedure }) => procedure),
       ['user.me', 'expense.addOrEditExpense'],
+    );
+  });
+
+  it('does not save an ungrouped expense when the call is cancelled during the user lookup', async () => {
+    const controller = new AbortController();
+    fake.responses.set('user.me', { status: 200, body: { result: { data: { id: 1 } } } });
+    fake.hooks.set('user.me', async () => {
+      controller.abort();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    await assert.rejects(
+      client.callTool(
+        { name: 'splitpro_add_expense', arguments: { ...expense, groupId: null } },
+        undefined,
+        { signal: controller.signal },
+      ),
+    );
+    // Give the server's handler time to finish after the lookup returns.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.deepEqual(
+      fake.requests.map(({ procedure }) => procedure),
+      ['user.me'],
     );
   });
 });

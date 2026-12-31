@@ -55,10 +55,11 @@ GitHub keeps workflows off in a new fork. Open the **Actions** tab and press
   endpoint on each scheduled run to keep itself on. If you ever see it disabled in the
   Actions tab, press **Enable workflow**.
 - A scheduled run fails when the password changes, the project is already paused, or the
-  workflow could not switch itself back on. GitHub only tells one person about it: the
-  account that created the workflow (normally whoever merges this pull request), or whoever
-  last re-enabled it in the Actions tab. That person also needs Actions notifications turned
-  on in GitHub's **Settings → Notifications → Actions** (email or web, failed runs at least).
+  workflow could not switch itself back on. GitHub only tells one person about it: the user
+  who last changed the `cron` line in the workflow file, or, after the workflow was disabled
+  and turned back on, the user who re-enabled it. That person also needs Actions
+  notifications turned on in GitHub's **Settings → Notifications → Actions** (email or web,
+  failed runs at least).
   The workflow's own enable call doesn't change who is told, because it runs while the
   workflow is already on. If you're not sure the notices reach you, glance at the Actions tab
   now and then.

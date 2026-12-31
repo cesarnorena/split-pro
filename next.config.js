@@ -24,6 +24,11 @@ const nextConfig = {
   output: parseEnvBoolean(process.env.DOCKER_OUTPUT) ? 'standalone' : undefined,
   /** Reproducible builds, such as the Nix package, pass a build ID derived from the source. Otherwise Next.js picks a random one. */
   ...(buildId ? { generateBuildId: () => buildId } : {}),
+  /**
+   * `next-i18next` reads translations from disk at request time, which output tracing cannot see.
+   * Serverless hosts such as Vercel only ship traced files, so list them explicitly.
+   */
+  outputFileTracingIncludes: { '/**': ['./public/locales/**/*'] },
   transpilePackages: ['@t3-oss/env-nextjs', '@t3-oss/env-core'],
   /**
    * If you are using `appDir` then you must comment the below `i18n` config out.

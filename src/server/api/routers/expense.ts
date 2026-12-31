@@ -586,11 +586,14 @@ export const expenseMethods = {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Recurrence not found' });
       }
 
-      // Unschedule the cron job
-      await db.$executeRaw`SELECT cron.unschedule(${recurrence.job.jobname})`;
-
-      // Delete the recurrence (cascade nulls recurrenceId on expenses)
-      await db.expenseRecurrence.delete({ where: { id: input.recurrenceId } });
+      /* Delete the recurrence (cascade nulls recurrenceId on expenses) and unschedule its
+         cron job together. Without the cron.job foreign key, as on Supabase, a recurrence
+         left behind by a failed delete would point at a missing job. The recurrence row is
+         locked before the job, the same order as startup reconciliation (see TD-3). */
+      await db.$transaction([
+        db.expenseRecurrence.delete({ where: { id: input.recurrenceId } }),
+        db.$executeRaw`SELECT cron.unschedule(${recurrence.job.jobname})`,
+      ]);
     }),
 
   updateRecurrence: protectedProcedure

@@ -26,13 +26,19 @@ describe('recurrence execution time', () => {
     expect(getRecurrenceSchedule('0 0 * * 0')).toBe('35 6 * * 0');
   });
 
-  it('reconciles changed jobs and leaves matching schedules alone', async () => {
+  it.each([
+    [true, 'j'],
+    [false, 'r'],
+  ])('reconciles only changed jobs (canLockJobs=%s)', async (canLockJobs, lockTarget) => {
     jest.replaceProperty(env, 'RECURRENCE_TIME', '06:35');
-    const query = jest.fn().mockResolvedValue([
-      { jobid: 1n, schedule: '0 0 $ * *' },
-      { jobid: 2n, schedule: '35 6 1 1 *' },
-      { jobid: 3n, schedule: '0 0 * * 0' },
-    ]);
+    const query = jest
+      .fn()
+      .mockResolvedValueOnce([{ canLockJobs }])
+      .mockResolvedValueOnce([
+        { jobid: 1n, schedule: '0 0 $ * *' },
+        { jobid: 2n, schedule: '35 6 1 1 *' },
+        { jobid: 3n, schedule: '0 0 * * 0' },
+      ]);
     const execute = jest.fn().mockResolvedValue(1);
     jest
       .spyOn(db, '$transaction')
@@ -41,8 +47,10 @@ describe('recurrence execution time', () => {
       );
 
     expect(await reconcileRecurrenceSchedules()).toBe(2);
-    expect(query.mock.calls[0]![0].join('')).toContain('JOIN "ExpenseRecurrence"');
-    expect(query.mock.calls[0]![0].join('')).toContain('FOR UPDATE OF j');
+    const [strings, lock] = query.mock.calls[1]!;
+    expect(strings.join('')).toContain('JOIN "ExpenseRecurrence"');
+    expect(strings.join('')).toContain('FOR UPDATE OF ');
+    expect(lock.sql).toBe(lockTarget);
     expect(execute.mock.calls.map((call) => call.slice(1))).toEqual([
       [1n, '35 6 $ * *'],
       [3n, '35 6 * * 0'],
@@ -53,7 +61,10 @@ describe('recurrence execution time', () => {
     const execute = jest.fn();
     jest.spyOn(db, '$transaction').mockImplementationOnce(async (callback: any) =>
       callback({
-        $queryRaw: jest.fn().mockResolvedValue([{ jobid: 1n, schedule: '0 0 $ * *' }]),
+        $queryRaw: jest
+          .fn()
+          .mockResolvedValueOnce([{ canLockJobs: true }])
+          .mockResolvedValueOnce([{ jobid: 1n, schedule: '0 0 $ * *' }]),
         $executeRaw: execute,
       }),
     );

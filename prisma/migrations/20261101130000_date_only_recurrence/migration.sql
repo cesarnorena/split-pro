@@ -1,8 +1,20 @@
 -- Preserve saved calendar fields; original browser time zones cannot be recovered.
 ALTER TABLE "ExpenseRecurrence" ADD COLUMN "lastOccurrenceDate" DATE;
-UPDATE cron.job j
-SET schedule = '0 0 ' || array_to_string((regexp_split_to_array(trim(j.schedule), '\s+'))[3:5], ' ')
-FROM "ExpenseRecurrence" r WHERE r."jobId" = j.jobid;
+-- Managed providers such as Supabase forbid direct writes to cron.job; use pg_cron's API there.
+DO $$
+BEGIN
+IF has_table_privilege('cron.job', 'UPDATE') THEN
+  UPDATE cron.job j
+  SET schedule = '0 0 ' || array_to_string((regexp_split_to_array(trim(j.schedule), '\s+'))[3:5], ' ')
+  FROM "ExpenseRecurrence" r WHERE r."jobId" = j.jobid;
+ELSE
+  PERFORM cron.alter_job(
+    j.jobid,
+    schedule := '0 0 ' || array_to_string((regexp_split_to_array(trim(j.schedule), '\s+'))[3:5], ' ')
+  )
+  FROM cron.job j JOIN "ExpenseRecurrence" r ON r."jobId" = j.jobid;
+END IF;
+END $$;
 
 -- Existing generated expenses count as consumed occurrences, including soft-deleted ones.
 UPDATE "ExpenseRecurrence" r

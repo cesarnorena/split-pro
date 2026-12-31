@@ -1,14 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
-import path from 'node:path';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import sharp from 'sharp';
 
 import { env } from '~/env';
 
 import { type File, formidable } from 'formidable';
-import { fileExists } from '~/utils/file';
-import { getUploadDir } from '~/server/uploads';
+import { saveUpload } from '~/server/uploadStorage';
 
 /**
  * Store a multipart `file` upload as WebP (plus thumbnail) for the given user
@@ -17,11 +15,6 @@ import { getUploadDir } from '~/server/uploads';
  * request beforehand.
  */
 export const handleUpload = async (req: NextApiRequest, res: NextApiResponse, userId: number) => {
-  const uploadDir = getUploadDir();
-  if (!(await fileExists(uploadDir))) {
-    await fs.mkdir(uploadDir, { recursive: true });
-  }
-
   const form = formidable({
     keepExtensions: true,
     maxFileSize: env.UPLOAD_MAX_FILE_SIZE_MB * 1024 * 1024,
@@ -37,30 +30,21 @@ export const handleUpload = async (req: NextApiRequest, res: NextApiResponse, us
       return res.status(400).json({ error: 'No file provided' });
     }
 
-    const userDir = path.join(uploadDir, String(userId));
-
-    if (!(await fileExists(userDir))) {
-      await fs.mkdir(userDir, { recursive: true });
-    }
-
-    const fileUUID = randomUUID();
-    const fileName = `${fileUUID}.webp`;
-    const thumbName = `${fileUUID}-thumb.webp`;
-    const finalPath = path.join(userDir, fileName);
-    const thumbPath = path.join(userDir, thumbName);
+    const baseKey = `${userId}/${randomUUID()}`;
+    const key = `${baseKey}.webp`;
 
     const fileBuffer = await fs.readFile(uploadedFile.filepath);
 
-    await sharp(fileBuffer)
+    const image = await sharp(fileBuffer)
       .resize({ width: 1200, withoutEnlargement: true })
       .webp({ quality: 80 })
-      .toFile(finalPath);
+      .toBuffer();
+    await saveUpload(key, image);
 
-    await sharp(fileBuffer).resize(200).webp({ quality: 60 }).toFile(thumbPath);
+    const thumbnail = await sharp(fileBuffer).resize(200).webp({ quality: 60 }).toBuffer();
+    await saveUpload(`${baseKey}-thumb.webp`, thumbnail);
 
-    return res.status(200).json({
-      key: `${userId}/${fileName}`,
-    });
+    return res.status(200).json({ key });
   } catch (error) {
     console.error('Upload error:', error);
     return res.status(500).json({ error: 'Internal Server Error' });

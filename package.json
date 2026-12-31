@@ -6,6 +6,7 @@
   "scripts": {
     "build": "next build",
     "just-build": "next build",
+    "vercel:build": "bash scripts/vercel-build.sh",
     "gen:openapi": "cross-env SKIP_ENV_VALIDATION=true tsx scripts/generate-openapi.ts",
     "db:push": "prisma db push && prisma generate",
     "db:studio": "prisma studio",

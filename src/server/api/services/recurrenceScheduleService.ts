@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { CronExpressionParser } from 'cron-parser';
 
 import { env } from '~/env';
@@ -24,11 +25,18 @@ export const getNextRecurrenceDate = (
 /** Reconcile on every startup, including when only runtime configuration changes. */
 export const reconcileRecurrenceSchedules = async (): Promise<number> =>
   db.$transaction(async (tx) => {
+    /* Managed providers such as Supabase only grant SELECT on cron.job, and locking its rows
+       needs UPDATE. Lock the app's own recurrence rows there instead. Known gaps on that
+       path are TD-2 and TD-3 in docs/TECH_DEBT.md. */
+    const [access] = await tx.$queryRaw<{ canLockJobs: boolean }[]>`
+      SELECT has_table_privilege('cron.job', 'UPDATE') AS "canLockJobs"
+    `;
+    const lockTarget = access?.canLockJobs ? Prisma.sql`j` : Prisma.sql`r`;
     // Lock jobs so concurrent application instances observe the latest schedules.
     const jobs = await tx.$queryRaw<{ jobid: bigint; schedule: string }[]>`
       SELECT j.jobid, j.schedule FROM cron.job j
       JOIN "ExpenseRecurrence" r ON r."jobId" = j.jobid
-      ORDER BY j.jobid FOR UPDATE OF j
+      ORDER BY j.jobid FOR UPDATE OF ${lockTarget}
     `;
     const changes = jobs
       .map((job) => ({

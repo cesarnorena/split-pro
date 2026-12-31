@@ -306,6 +306,24 @@ let
       default = 10;
       description = "Maximum receipt upload size in MB. The managed nginx allows requests 2 MB larger.";
     };
+    SUPABASE_URL = {
+      path = "uploads.supabase.url";
+      type = str;
+      example = "https://abcdefghijklmnop.supabase.co";
+      description = "Supabase project URL. With {option}`services.split-pro.uploads.supabase.secretKey`, receipts and avatars are stored in Supabase Storage instead of {option}`services.split-pro.uploads.directory`. Set both or neither.";
+    };
+    SUPABASE_SECRET_KEY = {
+      path = "uploads.supabase.secretKey";
+      type = str;
+      secret = true;
+      description = "Supabase secret key (`sb_secret_...`) used for Storage. It has full access to the project.";
+    };
+    SUPABASE_STORAGE_BUCKET = {
+      path = "uploads.supabase.bucket";
+      type = str;
+      example = "splitpro-uploads";
+      description = "Private Supabase Storage bucket for uploads. SplitPro defaults to `splitpro-uploads`.";
+    };
     CLEAR_CACHE_CRON_RULE = {
       path = "cache.clearCronRule";
       type = str;

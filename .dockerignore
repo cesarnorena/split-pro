@@ -57,3 +57,6 @@ yarn-error.log*
 *.tsbuildinfo
 
 creds
+
+# MCP server package (runs on the user's computer, not in the image)
+mcp

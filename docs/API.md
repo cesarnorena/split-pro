@@ -138,6 +138,13 @@ curl -X POST -H "Authorization: Bearer spro_…" -F 'file=@receipt.jpg' \
 The image is converted to WebP. The maximum size is `UPLOAD_MAX_FILE_SIZE_MB`
 (see [Configuration](CONFIGURATION.md)).
 
+## MCP server for Claude
+
+The [`mcp/`](../mcp/README.md) package is a Model Context Protocol server built on this API. It
+lets Claude (Claude Code, Claude Desktop or any MCP client) list your groups, balances and
+expenses and add new expenses with your API key. See [mcp/README.md](../mcp/README.md) for the
+tools and how to connect it.
+
 ## Health checks
 
 Two unauthenticated endpoints outside `/api/v1` (and outside the OpenAPI spec)

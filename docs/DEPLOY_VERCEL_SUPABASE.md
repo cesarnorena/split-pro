@@ -98,7 +98,8 @@ DIRECT_URL="postgresql://postgres.<project-ref>:<password>@<pooler-host>:5432/po
 
 `uselibpqcompat=true` matters. Without it, the Node.js driver treats `sslmode=require` as "verify the
 certificate" and rejects Supabase's certificate, which is signed by Supabase's own authority. With
-it, traffic is encrypted but the certificate is not verified.
+it, traffic is encrypted but the certificate is not verified. Verifying it is tracked as TD-1 in
+[TECH_DEBT.md](TECH_DEBT.md).
 
 ### Sign-in (at least one group)
 

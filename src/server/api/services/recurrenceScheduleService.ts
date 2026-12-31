@@ -26,7 +26,8 @@ export const getNextRecurrenceDate = (
 export const reconcileRecurrenceSchedules = async (): Promise<number> =>
   db.$transaction(async (tx) => {
     /* Managed providers such as Supabase only grant SELECT on cron.job, and locking its rows
-       needs UPDATE. Lock the app's own recurrence rows there instead. */
+       needs UPDATE. Lock the app's own recurrence rows there instead. Known gaps on that
+       path are TD-2 and TD-3 in docs/TECH_DEBT.md. */
     const [access] = await tx.$queryRaw<{ canLockJobs: boolean }[]>`
       SELECT has_table_privilege('cron.job', 'UPDATE') AS "canLockJobs"
     `;

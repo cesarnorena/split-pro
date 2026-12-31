@@ -323,4 +323,28 @@ describe('SplitPro MCP server', () => {
     assert.equal(result.isError, true);
     assert.match(result.text, /outcome is unknown/);
   });
+
+  it('never passes group invite tokens to the client, even nested', async () => {
+    fake.responses.set('group.getGroupDetails', {
+      status: 200,
+      body: {
+        result: {
+          data: {
+            id: 7,
+            name: 'Casa',
+            publicId: 'invite_dummy',
+            groupUsers: [{ group: { id: 7, publicId: 'invite_dummy' } }],
+          },
+        },
+      },
+    });
+    const result = await call('splitpro_get_group', { groupId: 7 });
+    assert.equal(result.isError, false);
+    assert.doesNotMatch(result.text, /publicId|invite_dummy/);
+    assert.deepEqual(JSON.parse(result.text), {
+      id: 7,
+      name: 'Casa',
+      groupUsers: [{ group: { id: 7 } }],
+    });
+  });
 });

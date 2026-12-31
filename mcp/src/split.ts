@@ -171,7 +171,11 @@ export const planExpense = (input: NewExpenseInput): ExpensePlan => {
     paidBy: input.paidBy,
     groupId: input.groupId,
     category: input.category,
-    splitType: 'equal' === input.split.type ? 'EQUAL' : 'EXACT',
+    // SplitPro's editor recalculates EQUAL splits and places leftover units its own
+    // way, so editing an uneven equal split there could move a cent. Saving it as
+    // EXACT keeps the amounts shown in the preview.
+    splitType:
+      'equal' === input.split.type && 0n === total % BigInt(shares.length) ? 'EQUAL' : 'EXACT',
     participants,
   };
   if (undefined !== input.expenseDate) {

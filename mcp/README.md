@@ -59,7 +59,8 @@ not finding it there doesn't prove it failed.
 - `amount` is a decimal string in normal units (`"87.30"`), not cents and not a JSON number,
   which would already be rounded. The server converts it with the currency's decimal digits from
   `src/lib/currency.ts` and rejects amounts with too many decimals instead of rounding them.
-- `split` is either `equal` between `userIds` (leftover cents go to the first people listed), or
+- `split` is either `equal` between `userIds` (leftover cents go to the first people listed, and
+  such a split is saved as exact amounts so editing it in SplitPro keeps them), or
   `exact` with each person's `shares`, which must add up to `amount`. The payer is added
   automatically when they paid for someone else.
 - At least one person other than the payer needs a share above zero. SplitPro drops people

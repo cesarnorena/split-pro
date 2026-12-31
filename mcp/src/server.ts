@@ -27,8 +27,29 @@ const READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: t
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   'object' === typeof value && null !== value && !Array.isArray(value);
 
+/**
+ * Keys never passed to the client: `publicId` is a group invite token (anyone
+ * signed in who has it can join the group), and the others are bank link
+ * credentials. Tools only need numeric ids.
+ */
+const OMITTED_KEYS = new Set(['publicId', 'obapiProviderId', 'bankingId']);
+
+const omitSecrets = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(omitSecrets);
+  }
+  if ('object' === typeof value && null !== value) {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([key]) => !OMITTED_KEYS.has(key))
+        .map(([key, item]) => [key, omitSecrets(item)]),
+    );
+  }
+  return value;
+};
+
 const json = (data: unknown): CallToolResult => ({
-  content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+  content: [{ type: 'text', text: JSON.stringify(omitSecrets(data), null, 2) }],
 });
 
 const failure = (error: unknown): CallToolResult => {

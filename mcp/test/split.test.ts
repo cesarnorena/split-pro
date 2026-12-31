@@ -49,6 +49,8 @@ describe('planExpense', () => {
       ['666', '-333', '-333'],
     );
     assert.equal(sum(payload.participants), 0n);
+    // Saved as EXACT so SplitPro's editor keeps these amounts instead of re-splitting.
+    assert.equal(payload.splitType, 'EXACT');
   });
 
   it('adds the payer when they paid for someone else', () => {

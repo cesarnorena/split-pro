@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { EXPENSE_CATEGORIES } from './categories.ts';
 import { type SplitProClient, SplitProApiError } from './client.ts';
-import { type NewExpenseInput, planExpense } from './split.ts';
+import { type ExpensePlan, type NewExpenseInput, planExpense } from './split.ts';
 
 export const SERVER_NAME = 'splitpro';
 export const SERVER_VERSION = '0.1.0';
@@ -28,6 +28,31 @@ const failure = (error: unknown): CallToolResult => {
   return { isError: true, content: [{ type: 'text', text: message }] };
 };
 
+/**
+ * A 4xx from SplitPro means the expense was rejected and not saved. Anything
+ * else (timeout, dropped connection, 5xx, an unreadable answer) can happen after
+ * SplitPro already saved it.
+ */
+const isDefiniteFailure = (error: unknown): boolean =>
+  error instanceof SplitProApiError && 400 <= error.status && 500 > error.status;
+
+const uncertainWrite = (error: unknown): CallToolResult => {
+  const detail = failure(error).content[0];
+  const reason = detail && 'text' === detail.type ? ` (${detail.text})` : '';
+  return {
+    isError: true,
+    content: [
+      {
+        type: 'text',
+        text:
+          `The outcome is unknown: SplitPro may or may not have saved the expense${reason}. ` +
+          'Do not retry yet. Check splitpro_list_expenses for it first, and only add it again ' +
+          'if it is not there.',
+      },
+    ],
+  };
+};
+
 const run = async (action: () => Promise<unknown>): Promise<CallToolResult> => {
   try {
     return json(await action());
@@ -43,9 +68,10 @@ const cursorSchema = z
   .optional()
   .describe('The nextCursor from a previous page, to fetch the next one.');
 
+// A string, not a number: a JSON number is rounded to a double before the tool sees it.
 const amountSchema = z
-  .union([z.string(), z.number()])
-  .describe('Decimal amount in the currency’s normal units, e.g. "42.50". Not cents.');
+  .string()
+  .describe('Decimal amount as a string, in the currency’s normal units, e.g. "42.50". Not cents.');
 
 const newExpenseShape = {
   name: z.string().min(1).max(200).describe('What the expense was for, e.g. "Groceries".'),
@@ -77,7 +103,10 @@ const newExpenseShape = {
       }),
     ])
     .describe('How the cost is shared.'),
-  expenseDate: z.string().optional().describe('YYYY-MM-DD or ISO 8601 timestamp. Defaults to now.'),
+  expenseDate: z
+    .string()
+    .optional()
+    .describe('YYYY-MM-DD, or an ISO 8601 timestamp with an offset. Defaults to now.'),
   note: z.string().max(5000).optional().describe('Optional first comment on the expense.'),
 };
 
@@ -245,14 +274,22 @@ export const createSplitProServer = (client: SplitProClient): McpServer => {
         openWorldHint: true,
       },
     },
-    (input) =>
-      run(async () => {
-        const plan = planExpense(input);
+    async (input) => {
+      let plan: ExpensePlan;
+      try {
+        plan = planExpense(input);
+      } catch (error) {
+        return failure(error);
+      }
+      try {
         const [created] = await client.mutate<unknown[]>('expense.addOrEditExpense', [
           plan.payload,
         ]);
-        return { added: plan.summary, expense: created };
-      }),
+        return json({ added: plan.summary, expense: created });
+      } catch (error) {
+        return isDefiniteFailure(error) ? failure(error) : uncertainWrite(error);
+      }
+    },
   );
 
   return server;

@@ -79,4 +79,59 @@ describe('SplitProClient', () => {
       return true;
     });
   });
+
+  it('does not follow redirects, so the request body never goes to another host', async () => {
+    const seen: RequestInit[] = [];
+    const client = new SplitProClient({
+      baseUrl: 'https://split.example.com',
+      apiKey: 'spro_k',
+      fetch: async (_url, init) => {
+        seen.push(init ?? {});
+        return new Response(null, {
+          status: 308,
+          headers: { Location: 'https://other.example.net/api/v1/expense.addOrEditExpense' },
+        });
+      },
+    });
+    await assert.rejects(client.mutate('expense.addOrEditExpense', []), (error: unknown) => {
+      assert.ok(error instanceof SplitProApiError);
+      assert.equal(error.status, 308);
+      assert.match(error.message, /redirect to https:\/\/other\.example\.net/);
+      assert.match(error.message, /SPLITPRO_URL/);
+      return true;
+    });
+    assert.equal(seen[0]?.redirect, 'manual');
+  });
+
+  it('redacts the key when an error message or code echoes it', async () => {
+    const apiKey = 'spro_dummy_secret';
+    const echoing = new SplitProClient({
+      baseUrl: 'https://split.example.com',
+      apiKey,
+      fetch: async () =>
+        jsonResponse(401, {
+          error: { message: `Bad token Bearer ${apiKey}`, data: { code: `X_${apiKey}` } },
+        }),
+    });
+    await assert.rejects(echoing.query('user.me'), (error: unknown) => {
+      assert.ok(error instanceof SplitProApiError);
+      assert.equal(error.message, 'Bad token Bearer [redacted]');
+      assert.equal(error.code, 'X_[redacted]');
+      return true;
+    });
+
+    const failing = new SplitProClient({
+      baseUrl: 'https://split.example.com',
+      apiKey,
+      fetch: async () => {
+        throw new TypeError('fetch failed', { cause: new Error(`proxy said ${apiKey}`) });
+      },
+    });
+    await assert.rejects(failing.query('user.me'), (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.doesNotMatch(error.message, new RegExp(apiKey));
+      assert.match(error.message, /proxy said \[redacted\]/);
+      return true;
+    });
+  });
 });

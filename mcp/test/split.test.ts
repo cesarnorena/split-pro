@@ -66,7 +66,7 @@ describe('planExpense', () => {
         type: 'exact',
         shares: [
           { userId: 1, amount: '30' },
-          { userId: 2, amount: 70 },
+          { userId: 2, amount: '70' },
         ],
       },
     });
@@ -91,6 +91,55 @@ describe('planExpense', () => {
     assert.deepEqual(payload.participants, [
       { userId: 1, amount: '10000' },
       { userId: 2, amount: '-10000' },
+    ]);
+  });
+
+  it('validates zero shares like any other amount', () => {
+    for (const zero of ['', '0.000']) {
+      assert.throws(
+        () =>
+          planExpense({
+            ...base,
+            split: {
+              type: 'exact',
+              shares: [
+                { userId: 1, amount: zero },
+                { userId: 2, amount: '100' },
+              ],
+            },
+          }),
+        /Invalid amount|decimal digits/,
+      );
+    }
+  });
+
+  it('needs someone other than the payer with a share above zero', () => {
+    assert.throws(
+      () => planExpense({ ...base, amount: '0.01', split: { type: 'equal', userIds: [1, 2] } }),
+      /someone else with a share above zero/,
+    );
+    assert.throws(
+      () =>
+        planExpense({
+          ...base,
+          split: {
+            type: 'exact',
+            shares: [
+              { userId: 1, amount: '100' },
+              { userId: 2, amount: '0' },
+            ],
+          },
+        }),
+      /someone else with a share above zero/,
+    );
+    const { payload } = planExpense({
+      ...base,
+      amount: '0.01',
+      split: { type: 'equal', userIds: [2, 1] },
+    });
+    assert.deepEqual(payload.participants, [
+      { userId: 2, amount: '-1' },
+      { userId: 1, amount: '1' },
     ]);
   });
 
@@ -140,5 +189,30 @@ describe('planExpense', () => {
     assert.equal(payload.expenseDate, '2026-12-30T12:00:00.000Z');
     assert.equal(payload.initialComment, 'Pão de Açúcar');
     assert.throws(() => planExpense({ ...base, expenseDate: 'yesterday' }), /Invalid expense date/);
+  });
+
+  it('keeps timestamps with an offset and rejects impossible or ambiguous dates', () => {
+    assert.equal(
+      planExpense({ ...base, expenseDate: '2026-12-30T18:00:00-03:00' }).payload.expenseDate,
+      '2026-12-30T21:00:00.000Z',
+    );
+    assert.equal(
+      planExpense({ ...base, expenseDate: '2028-02-29' }).payload.expenseDate,
+      '2028-02-29T12:00:00.000Z',
+    );
+    for (const expenseDate of [
+      '2026-02-30',
+      '2026-02-29',
+      '2026-13-01',
+      '2026-02-30T12:00:00Z',
+      '2026-12-30T18:00:00',
+      'March 3 2026',
+    ]) {
+      assert.throws(
+        () => planExpense({ ...base, expenseDate }),
+        /Invalid expense date/,
+        expenseDate,
+      );
+    }
   });
 });

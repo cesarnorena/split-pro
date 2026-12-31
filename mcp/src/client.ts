@@ -68,6 +68,11 @@ export class SplitProClient {
     });
   }
 
+  /** Never let the API key reach tool output, even if a server or proxy echoes it. */
+  #redact(text: string): string {
+    return this.#apiKey ? text.replaceAll(this.#apiKey, '[redacted]') : text;
+  }
+
   async #request<T>(url: URL, init: RequestInit): Promise<T> {
     let response: Response;
     try {
@@ -78,6 +83,8 @@ export class SplitProClient {
           ...init.headers,
           Authorization: `Bearer ${this.#apiKey}`,
         },
+        // A 307/308 would resend the expense body to wherever it points.
+        redirect: 'manual',
         signal: AbortSignal.timeout(this.#timeoutMs),
       });
     } catch (error) {
@@ -87,7 +94,18 @@ export class SplitProClient {
           : error instanceof Error && error.cause instanceof Error
             ? error.cause.message
             : String(error);
-      throw new Error(`Could not reach SplitPro at ${this.#baseUrl} (${reason}).`);
+      throw new Error(this.#redact(`Could not reach SplitPro at ${this.#baseUrl} (${reason}).`));
+    }
+
+    if (300 <= response.status && 400 > response.status) {
+      const location = response.headers.get('location');
+      throw new SplitProApiError(
+        this.#redact(
+          `SplitPro answered with a redirect${location ? ` to ${location}` : ''}. Redirects are ` +
+            'not followed; set SPLITPRO_URL to the final address of your deployment.',
+        ),
+        response.status,
+      );
     }
 
     const text = await response.text();
@@ -105,7 +123,12 @@ export class SplitProClient {
         (401 === response.status
           ? 'The API key was rejected. Check SPLITPRO_API_KEY and that the key has not expired.'
           : `Request failed with HTTP ${response.status}.`);
-      throw new SplitProApiError(message, response.status, envelope.error?.data?.code);
+      const code = envelope.error?.data?.code;
+      throw new SplitProApiError(
+        this.#redact(message),
+        response.status,
+        code ? this.#redact(code) : code,
+      );
     }
 
     if (!envelope.result || !('data' in envelope.result)) {

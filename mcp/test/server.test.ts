@@ -265,4 +265,34 @@ describe('SplitPro MCP server', () => {
     assert.match(unauthorized.text, /API key was rejected/);
     assert.doesNotMatch(unauthorized.text, new RegExp(API_KEY));
   });
+
+  it('says the outcome is unknown when an add fails without a clear answer', async () => {
+    fake.responses.set('expense.addOrEditExpense', { status: 502, body: {} });
+    const unknown = await call('splitpro_add_expense', expense);
+    assert.equal(unknown.isError, true);
+    assert.match(unknown.text, /outcome is unknown/);
+    assert.match(unknown.text, /splitpro_list_expenses/);
+    assert.equal(fake.requests.length, 1);
+
+    fake.requests.length = 0;
+    fake.responses.set('expense.addOrEditExpense', {
+      status: 400,
+      body: { error: { message: 'Invalid group', data: { code: 'BAD_REQUEST' } } },
+    });
+    const rejected = await call('splitpro_add_expense', expense);
+    assert.equal(rejected.isError, true);
+    assert.equal(rejected.text, 'SplitPro API error (HTTP 400, BAD_REQUEST): Invalid group');
+  });
+
+  it('only accepts amounts as strings', async () => {
+    // Depending on the SDK version, invalid input is an error result or a thrown error.
+    const rejected = await client
+      .callTool({ name: 'splitpro_add_expense', arguments: { ...expense, amount: 87.3 } })
+      .then(
+        (result) => Boolean(result.isError),
+        () => true,
+      );
+    assert.equal(rejected, true);
+    assert.equal(fake.requests.length, 0);
+  });
 });

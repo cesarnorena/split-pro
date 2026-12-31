@@ -3,11 +3,11 @@ import { fromMinorUnits, toMinorUnits } from './money.ts';
 
 export type SplitInput =
   | { type: 'equal'; userIds: number[] }
-  | { type: 'exact'; shares: { userId: number; amount: string | number }[] };
+  | { type: 'exact'; shares: { userId: number; amount: string }[] };
 
 export interface NewExpenseInput {
   name: string;
-  amount: string | number;
+  amount: string;
   currency: string;
   paidBy: number;
   groupId: number | null;
@@ -52,10 +52,39 @@ const assertUnique = (userIds: number[]) => {
   }
 };
 
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const TIMESTAMP =
+  /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,9})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
+
+/** True when year-month-day is a real calendar date (no 2026-02-30). */
+const isCalendarDate = (year: string, month: string, day: string): boolean => {
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  return (
+    date.getUTCFullYear() === Number(year) &&
+    date.getUTCMonth() === Number(month) - 1 &&
+    date.getUTCDate() === Number(day)
+  );
+};
+
+/**
+ * Accepts YYYY-MM-DD (saved at noon UTC) or an ISO 8601 timestamp with an
+ * explicit offset. `new Date()` would silently roll 2026-02-30 over to March
+ * and read an offset-less timestamp in this machine's time zone, so both are
+ * rejected instead.
+ */
 const parseExpenseDate = (value: string): string => {
-  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00Z` : value);
+  const invalid = () =>
+    new Error(
+      `Invalid expense date "${value}". Use YYYY-MM-DD or an ISO 8601 timestamp with an ` +
+        'offset, e.g. 2026-12-30T18:00:00-03:00.',
+    );
+  const match = DATE_ONLY.exec(value) ?? TIMESTAMP.exec(value);
+  if (!match || !isCalendarDate(match[1]!, match[2]!, match[3]!)) {
+    throw invalid();
+  }
+  const date = new Date(DATE_ONLY.test(value) ? `${value}T12:00:00Z` : value);
   if (Number.isNaN(date.getTime())) {
-    throw new Error(`Invalid expense date "${value}". Use YYYY-MM-DD or an ISO 8601 timestamp.`);
+    throw invalid();
   }
   return date.toISOString();
 };
@@ -94,7 +123,7 @@ export const planExpense = (input: NewExpenseInput): ExpensePlan => {
           assertUnique(exact.map(({ userId }) => userId));
           const parsed = exact.map(({ userId, amount }) => ({
             userId,
-            share: 0 === Number(amount) ? 0n : toMinorUnits(amount, currency),
+            share: toMinorUnits(amount, currency, { allowZero: true }),
           }));
           const sum = parsed.reduce((acc, { share }) => acc + share, 0n);
           if (sum !== total) {
@@ -106,9 +135,12 @@ export const planExpense = (input: NewExpenseInput): ExpensePlan => {
           return parsed;
         })();
 
-  const involved = new Set([input.paidBy, ...shares.map(({ userId }) => userId)]);
-  if (2 > involved.size) {
-    throw new Error('An expense needs at least two people: the payer and someone who shares it.');
+  // SplitPro drops participants whose balance is zero, so an expense where only
+  // the payer has a share would leave nobody on it and vanish from the lists.
+  if (!shares.some(({ userId, share }) => userId !== input.paidBy && 0n < share)) {
+    throw new Error(
+      'An expense needs at least two people: the payer and someone else with a share above zero.',
+    );
   }
 
   const participants = shares.map(({ userId, share }) => ({

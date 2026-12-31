@@ -23,11 +23,18 @@ and deployment are unchanged.
 | `splitpro_preview_expense` | read      | Works out a new expense's split and shows the exact request, saves nothing |
 | `splitpro_add_expense`     | **write** | Creates a new expense                                                      |
 
-Read tools are annotated `readOnlyHint: true`, so clients can allow them without asking.
-`splitpro_add_expense` is the only tool that changes data. Its title says it writes, its
-description starts with `WRITE:`, and it is annotated as not read-only and not idempotent, so
-clients ask before running it. It only creates expenses: it never sends an `expenseId`, so it
-cannot edit or overwrite an existing expense, and there is no delete tool.
+Read tools are annotated `readOnlyHint: true`. `splitpro_add_expense` is the only tool that
+changes data. Its title says it writes, its description starts with `WRITE:`, and it is
+annotated as not read-only and not idempotent. Those annotations are hints: the server saves
+the expense as soon as the client calls the tool, and whether you are asked first depends on
+your client's permission settings. Set your client to ask before it allows
+`splitpro_add_expense` (in Claude Code, don't add it to the allowed tools). The tool only
+creates expenses: it never sends an `expenseId`, so it cannot edit or overwrite an existing
+expense, and there is no delete tool.
+
+If the add fails without a clear answer from SplitPro (a timeout, a dropped connection, a server
+error), the tool says the outcome is unknown, because the expense may have been saved anyway.
+Check `splitpro_list_expenses` before trying again, or you can end up with two.
 
 ### Adding an expense
 
@@ -47,12 +54,16 @@ cannot edit or overwrite an existing expense, and there is no delete tool.
 }
 ```
 
-- `amount` is a decimal in normal units (`"87.30"`), not cents. The server converts it with the
-  currency's decimal digits from `src/lib/currency.ts` and rejects amounts with too many decimals
-  instead of rounding them.
+- `amount` is a decimal string in normal units (`"87.30"`), not cents and not a JSON number,
+  which would already be rounded. The server converts it with the currency's decimal digits from
+  `src/lib/currency.ts` and rejects amounts with too many decimals instead of rounding them.
 - `split` is either `equal` between `userIds` (leftover cents go to the first people listed), or
   `exact` with each person's `shares`, which must add up to `amount`. The payer is added
   automatically when they paid for someone else.
+- At least one person other than the payer needs a share above zero. SplitPro drops people
+  with a zero balance, so an expense without one would not show up anywhere.
+- `expenseDate` is `YYYY-MM-DD` or an ISO 8601 timestamp with an offset
+  (`2026-12-30T18:00:00-03:00`). Impossible dates such as `2026-02-30` are rejected.
 - `groupId` is `null` for an expense outside any group. `category` defaults to `general`.
 
 Amounts that the read tools return are in the currency's smallest unit (e.g. `4250` BRL = 42.50),
@@ -72,7 +83,8 @@ as the API returns them.
 
 3. Connect it to Claude with two environment variables:
    - `SPLITPRO_URL`: your SplitPro address, e.g. `https://splitpro.example.com` (`https://` is
-     required; plain `http://` only works for `localhost`).
+     required; plain `http://` only works for `localhost`). Use the final address: the server
+     doesn't follow redirects, so it never sends your data to another host.
    - `SPLITPRO_API_KEY`: the key from step 1.
 
 The key is only read from the environment. Keep it in your client's local config as shown below
@@ -80,12 +92,20 @@ and never commit it.
 
 ### Claude Code
 
+Read the key without echoing it, so it doesn't end up in your shell history, then remove it from
+the shell once the server is added:
+
 ```bash
+printf 'SplitPro API key: '; read -rs SPLITPRO_API_KEY; echo
 claude mcp add splitpro --scope user \
   -e SPLITPRO_URL=https://splitpro.example.com \
-  -e SPLITPRO_API_KEY=spro_… \
+  -e SPLITPRO_API_KEY="$SPLITPRO_API_KEY" \
   -- node /absolute/path/to/split-pro/mcp/dist/index.js
+unset SPLITPRO_API_KEY
 ```
+
+Claude Code stores the key in its own user config (`~/.claude.json`), like the desktop config
+below.
 
 Then run `/mcp` in Claude Code to check that `splitpro` is connected.
 

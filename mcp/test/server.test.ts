@@ -295,4 +295,32 @@ describe('SplitPro MCP server', () => {
     assert.equal(rejected, true);
     assert.equal(fake.requests.length, 0);
   });
+
+  it('returns only safe profile fields, never bank credentials', async () => {
+    fake.responses.set('user.me', {
+      status: 200,
+      body: {
+        result: {
+          data: {
+            id: 1,
+            name: 'Ana',
+            currency: 'BRL',
+            obapiProviderId: 'access-sandbox-dummy-token',
+            bankingId: 'bank_1',
+          },
+        },
+      },
+    });
+    const result = await call('splitpro_get_me');
+    assert.equal(result.isError, false);
+    assert.deepEqual(JSON.parse(result.text), { id: 1, name: 'Ana', currency: 'BRL' });
+    assert.doesNotMatch(result.text, /access-sandbox-dummy-token|bank_1/);
+  });
+
+  it('treats a success without the created expense as an unknown outcome', async () => {
+    fake.responses.set('expense.addOrEditExpense', { status: 200, body: { result: { data: [] } } });
+    const result = await call('splitpro_add_expense', expense);
+    assert.equal(result.isError, true);
+    assert.match(result.text, /outcome is unknown/);
+  });
 });

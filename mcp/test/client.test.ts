@@ -134,4 +134,29 @@ describe('SplitProClient', () => {
       return true;
     });
   });
+
+  it('redacts the key from successful responses too', async () => {
+    const apiKey = 'spro_dummy_secret';
+    const client = new SplitProClient({
+      baseUrl: 'https://split.example.com',
+      apiKey,
+      fetch: async () => jsonResponse(200, { result: { data: { nested: [`key ${apiKey}`] } } }),
+    });
+    assert.deepEqual(await client.query('user.me'), { nested: ['key [redacted]'] });
+  });
+
+  it('sends the time zone header like the web app', async () => {
+    const seen: Headers[] = [];
+    const client = new SplitProClient({
+      baseUrl: 'https://split.example.com',
+      apiKey: 'spro_k',
+      timeZone: 'America/Sao_Paulo',
+      fetch: async (_url, init) => {
+        seen.push(new Headers(init?.headers));
+        return jsonResponse(200, { result: { data: 1 } });
+      },
+    });
+    await client.query('expense.getAllExpenses');
+    assert.equal(seen[0]?.get('x-time-zone'), 'America/Sao_Paulo');
+  });
 });

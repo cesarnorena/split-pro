@@ -19,6 +19,8 @@ export interface SplitProClientOptions {
   fetch?: typeof fetch;
   /** Request timeout in milliseconds. */
   timeoutMs?: number;
+  /** IANA time zone sent as `x-time-zone`. Defaults to this machine's zone. */
+  timeZone?: string;
 }
 
 interface TrpcEnvelope {
@@ -29,6 +31,31 @@ interface TrpcEnvelope {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   'object' === typeof value && null !== value;
 
+/** Replaces `secret` in every string of a decoded JSON value. */
+const redactDeep = (value: unknown, secret: string): unknown => {
+  if ('string' === typeof value) {
+    return value.replaceAll(secret, '[redacted]');
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => redactDeep(item, secret));
+  }
+  if (isRecord(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, redactDeep(item, secret)]),
+    );
+  }
+  return value;
+};
+
+/** The caller's time zone, sent like the web app does so "today" means their today. */
+const localTimeZone = (): string | undefined => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * Thin client for SplitPro's public REST API (`/api/v1`). Every call sends the
  * API key as a Bearer token, so it runs with that user's permissions only.
@@ -38,12 +65,14 @@ export class SplitProClient {
   readonly #apiKey: string;
   readonly #fetch: typeof fetch;
   readonly #timeoutMs: number;
+  readonly #timeZone: string | undefined;
 
-  constructor({ baseUrl, apiKey, fetch: fetchImpl, timeoutMs }: SplitProClientOptions) {
+  constructor({ baseUrl, apiKey, fetch: fetchImpl, timeoutMs, timeZone }: SplitProClientOptions) {
     this.#baseUrl = baseUrl.replace(/\/+$/, '');
     this.#apiKey = apiKey;
     this.#fetch = fetchImpl ?? fetch;
     this.#timeoutMs = timeoutMs ?? 15_000;
+    this.#timeZone = timeZone ?? localTimeZone();
   }
 
   /** `GET /api/v1/<procedure>?input=<json>` */
@@ -80,6 +109,7 @@ export class SplitProClient {
         ...init,
         headers: {
           Accept: 'application/json',
+          ...(this.#timeZone ? { 'x-time-zone': this.#timeZone } : {}),
           ...init.headers,
           Authorization: `Bearer ${this.#apiKey}`,
         },
@@ -114,6 +144,10 @@ export class SplitProClient {
       parsed = text ? JSON.parse(text) : undefined;
     } catch {
       parsed = undefined;
+    }
+    // Redact before anything is read, so the key can't reach tool output on any path.
+    if (this.#apiKey) {
+      parsed = redactDeep(parsed, this.#apiKey);
     }
     const envelope: TrpcEnvelope = isRecord(parsed) ? (parsed as TrpcEnvelope) : {};
 

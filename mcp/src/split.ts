@@ -38,6 +38,9 @@ export interface ExpensePlan {
   summary: string;
 }
 
+/** The API's limit on any amount in minor units (`expenseAmountSchema` in the app). */
+export const MAX_EXPENSE_AMOUNT = 9_223_372_036_854_775_807n;
+
 /** Splits `total` equally; leftover units go to the first people listed. */
 const splitEqually = (total: bigint, userIds: number[]): bigint[] => {
   const count = BigInt(userIds.length);
@@ -67,7 +70,7 @@ const isCalendarDate = (year: string, month: string, day: string): boolean => {
 };
 
 /**
- * Accepts YYYY-MM-DD (saved at noon UTC) or an ISO 8601 timestamp with an
+ * Accepts YYYY-MM-DD (saved at local noon) or an ISO 8601 timestamp with an
  * explicit offset. `new Date()` would silently roll 2026-02-30 over to March
  * and read an offset-less timestamp in this machine's time zone, so both are
  * rejected instead.
@@ -82,7 +85,12 @@ const parseExpenseDate = (value: string): string => {
   if (!match || !isCalendarDate(match[1]!, match[2]!, match[3]!)) {
     throw invalid();
   }
-  const date = new Date(DATE_ONLY.test(value) ? `${value}T12:00:00Z` : value);
+  // A bare date means noon on that day in this machine's time zone, so it shows
+  // as the same day to anyone viewing it in that zone (noon UTC is already the
+  // next day in Pacific/Auckland).
+  const date = DATE_ONLY.test(value)
+    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12)
+    : new Date(value);
   if (Number.isNaN(date.getTime())) {
     throw invalid();
   }
@@ -103,6 +111,11 @@ export const planExpense = (input: NewExpenseInput): ExpensePlan => {
 
   const { currency } = input;
   const total = toMinorUnits(input.amount, currency);
+  if (total > MAX_EXPENSE_AMOUNT) {
+    throw new Error(
+      `The amount is too large for SplitPro (at most ${fromMinorUnits(MAX_EXPENSE_AMOUNT, currency)} ${currency}).`,
+    );
+  }
 
   const shares: { userId: number; share: bigint }[] =
     'equal' === input.split.type
@@ -161,7 +174,7 @@ export const planExpense = (input: NewExpenseInput): ExpensePlan => {
     splitType: 'equal' === input.split.type ? 'EQUAL' : 'EXACT',
     participants,
   };
-  if (input.expenseDate) {
+  if (undefined !== input.expenseDate) {
     payload.expenseDate = parseExpenseDate(input.expenseDate);
   }
   const note = input.note?.trim();

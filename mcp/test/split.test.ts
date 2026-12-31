@@ -186,7 +186,7 @@ describe('planExpense', () => {
       expenseDate: '2026-12-30',
       note: ' Pão de Açúcar ',
     });
-    assert.equal(payload.expenseDate, '2026-12-30T12:00:00.000Z');
+    assert.equal(payload.expenseDate, new Date(2026, 11, 30, 12).toISOString());
     assert.equal(payload.initialComment, 'Pão de Açúcar');
     assert.throws(() => planExpense({ ...base, expenseDate: 'yesterday' }), /Invalid expense date/);
   });
@@ -198,9 +198,10 @@ describe('planExpense', () => {
     );
     assert.equal(
       planExpense({ ...base, expenseDate: '2028-02-29' }).payload.expenseDate,
-      '2028-02-29T12:00:00.000Z',
+      new Date(2028, 1, 29, 12).toISOString(),
     );
     for (const expenseDate of [
+      '',
       '2026-02-30',
       '2026-02-29',
       '2026-13-01',
@@ -214,5 +215,16 @@ describe('planExpense', () => {
         expenseDate,
       );
     }
+  });
+
+  it('rejects totals above the API limit before any request', () => {
+    assert.throws(
+      () => planExpense({ ...base, amount: '92233720368547758.08' }),
+      /too large for SplitPro/,
+    );
+    assert.equal(
+      planExpense({ ...base, amount: '92233720368547758.07' }).payload.amount,
+      '9223372036854775807',
+    );
   });
 });

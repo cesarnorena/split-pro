@@ -12,7 +12,20 @@ export const SERVER_VERSION = '0.1.0';
 const AMOUNTS_NOTE =
   'Amounts in the result are in the currency’s smallest unit (e.g. 4250 BRL = 42.50 BRL).';
 
+const PROFILE_FIELDS = [
+  'id',
+  'name',
+  'email',
+  'image',
+  'currency',
+  'defaultCurrency',
+  'preferredLanguage',
+] as const;
+
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: true } as const;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  'object' === typeof value && null !== value && !Array.isArray(value);
 
 const json = (data: unknown): CallToolResult => ({
   content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
@@ -46,8 +59,10 @@ const uncertainWrite = (error: unknown): CallToolResult => {
         type: 'text',
         text:
           `The outcome is unknown: SplitPro may or may not have saved the expense${reason}. ` +
-          'Do not retry yet. Check splitpro_list_expenses for it first, and only add it again ' +
-          'if it is not there.',
+          'Do not retry yet. Check for it first with splitpro_list_expenses, using the ' +
+          'groupId (or friendId) it was added to: the default list only shows expenses you ' +
+          'take part in. Not finding it does not prove it failed, so ask the user before ' +
+          'adding it again.',
       },
     ],
   };
@@ -135,7 +150,15 @@ export const createSplitProServer = (client: SplitProClient): McpServer => {
       description: 'Your own SplitPro profile, including your user id and default currency.',
       annotations: READ_ONLY,
     },
-    () => run(() => client.query('user.me')),
+    () =>
+      run(async () => {
+        // user.me is the session user, which includes bank link credentials
+        // (obapiProviderId can hold a Plaid access token). Return only safe fields.
+        const me = await client.query<Record<string, unknown>>('user.me');
+        return Object.fromEntries(
+          PROFILE_FIELDS.filter((field) => field in me).map((field) => [field, me[field]]),
+        );
+      }),
   );
 
   server.registerTool(
@@ -282,9 +305,11 @@ export const createSplitProServer = (client: SplitProClient): McpServer => {
         return failure(error);
       }
       try {
-        const [created] = await client.mutate<unknown[]>('expense.addOrEditExpense', [
-          plan.payload,
-        ]);
+        const result = await client.mutate<unknown>('expense.addOrEditExpense', [plan.payload]);
+        const created = Array.isArray(result) && 1 === result.length ? result[0] : undefined;
+        if (!isRecord(created) || 'string' !== typeof created.id || '' === created.id) {
+          return uncertainWrite(new Error('SplitPro did not return the created expense'));
+        }
         return json({ added: plan.summary, expense: created });
       } catch (error) {
         return isDefiniteFailure(error) ? failure(error) : uncertainWrite(error);

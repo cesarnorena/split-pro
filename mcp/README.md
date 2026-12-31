@@ -33,8 +33,10 @@ creates expenses: it never sends an `expenseId`, so it cannot edit or overwrite 
 expense, and there is no delete tool.
 
 If the add fails without a clear answer from SplitPro (a timeout, a dropped connection, a server
-error), the tool says the outcome is unknown, because the expense may have been saved anyway.
-Check `splitpro_list_expenses` before trying again, or you can end up with two.
+error, or a reply without the created expense), the tool says the outcome is unknown, because
+the expense may have been saved anyway. Check `splitpro_list_expenses` with the group (or friend)
+it was added to before trying again: the default list only shows expenses you take part in, and
+not finding it there doesn't prove it failed.
 
 ### Adding an expense
 
@@ -62,8 +64,9 @@ Check `splitpro_list_expenses` before trying again, or you can end up with two.
   automatically when they paid for someone else.
 - At least one person other than the payer needs a share above zero. SplitPro drops people
   with a zero balance, so an expense without one would not show up anywhere.
-- `expenseDate` is `YYYY-MM-DD` or an ISO 8601 timestamp with an offset
-  (`2026-12-30T18:00:00-03:00`). Impossible dates such as `2026-02-30` are rejected.
+- `expenseDate` is `YYYY-MM-DD` (saved at noon in your computer's time zone, so it shows as that
+  day) or an ISO 8601 timestamp with an offset (`2026-12-30T18:00:00-03:00`). Impossible dates
+  such as `2026-02-30` are rejected.
 - `groupId` is `null` for an expense outside any group. `category` defaults to `general`.
 
 Amounts that the read tools return are in the currency's smallest unit (e.g. `4250` BRL = 42.50),

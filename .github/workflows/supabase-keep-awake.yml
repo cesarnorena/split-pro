@@ -42,9 +42,9 @@ jobs:
       # run keeps this one switched on. It also runs when the query above fails
       # (database paused, password changed), so the schedule survives an outage.
       # A failed request fails the run, so GitHub emails you before the schedule
-      # is switched off.
+      # is switched off. Skipped without the secret, like the query.
       - name: Keep this workflow enabled
-        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        if: ${{ !cancelled() && github.event_name == 'schedule' && env.DB_URL != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

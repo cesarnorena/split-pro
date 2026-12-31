@@ -68,7 +68,8 @@ not finding it there doesn't prove it failed.
 - `expenseDate` is `YYYY-MM-DD` (saved at noon in your computer's time zone, so it shows as that
   day) or an ISO 8601 timestamp with an offset (`2026-12-30T18:00:00-03:00`). Impossible dates
   such as `2026-02-30` are rejected.
-- `groupId` is `null` for an expense outside any group. `category` defaults to `general`.
+- `groupId` is `null` for an expense outside any group. `splitpro_add_expense` only adds such an
+  expense when you are on it, as the payer or with a share. `category` defaults to `general`.
 
 Amounts that the read tools return are in the currency's smallest unit (e.g. `4250` BRL = 42.50),
 as the API returns them.

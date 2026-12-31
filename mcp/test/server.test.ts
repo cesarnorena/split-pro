@@ -347,4 +347,28 @@ describe('SplitPro MCP server', () => {
       groupUsers: [{ group: { id: 7 } }],
     });
   });
+
+  it('refuses an expense without a group that does not include the caller', async () => {
+    fake.responses.set('user.me', { status: 200, body: { result: { data: { id: 9 } } } });
+    const refused = await call('splitpro_add_expense', { ...expense, groupId: null });
+    assert.equal(refused.isError, true);
+    assert.match(refused.text, /must include you/);
+    assert.deepEqual(
+      fake.requests.map(({ procedure }) => procedure),
+      ['user.me'],
+    );
+
+    fake.requests.length = 0;
+    fake.responses.set('user.me', { status: 200, body: { result: { data: { id: 2 } } } });
+    fake.responses.set('expense.addOrEditExpense', {
+      status: 200,
+      body: { result: { data: [{ id: 'new_2', name: 'Mercado' }] } },
+    });
+    const added = await call('splitpro_add_expense', { ...expense, groupId: null });
+    assert.equal(added.isError, false);
+    assert.deepEqual(
+      fake.requests.map(({ procedure }) => procedure),
+      ['user.me', 'expense.addOrEditExpense'],
+    );
+  });
 });

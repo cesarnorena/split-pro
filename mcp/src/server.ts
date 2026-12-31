@@ -309,7 +309,8 @@ export const createSplitProServer = (client: SplitProClient): McpServer => {
         'WRITE: creates a new expense in SplitPro that changes balances and is visible to ' +
         'everyone in it. It never edits or deletes existing expenses. Get the user’s OK on ' +
         'the split (see splitpro_preview_expense) before calling it, and call it once per ' +
-        'expense: calling it twice creates two expenses.',
+        'expense: calling it twice creates two expenses. An expense without a group must ' +
+        'include you, as the payer or with a share.',
       inputSchema: newExpenseShape,
       annotations: {
         readOnlyHint: false,
@@ -324,6 +325,27 @@ export const createSplitProServer = (client: SplitProClient): McpServer => {
         plan = planExpense(input);
       } catch (error) {
         return failure(error);
+      }
+      if (null === plan.payload.groupId) {
+        // Without a group, an expense you have no balance in shows up in none of your lists,
+        // so after a lost reply there would be no way to check whether it was saved.
+        let myId: unknown;
+        try {
+          myId = (await client.query<Record<string, unknown>>('user.me')).id;
+        } catch (error) {
+          return failure(error);
+        }
+        const mine = plan.payload.participants.some(
+          ({ userId, amount }) => userId === myId && '0' !== amount,
+        );
+        if (!mine) {
+          return failure(
+            new Error(
+              'An expense without a group must include you, as the payer or with a share. ' +
+                'Add it to a group, or include yourself.',
+            ),
+          );
+        }
       }
       try {
         const result = await client.mutate<unknown>('expense.addOrEditExpense', [plan.payload]);

@@ -41,11 +41,12 @@ jobs:
       # without repository activity. Calling the "enable workflow" endpoint on every
       # run keeps this one switched on. It also runs when the query above fails
       # (database paused, password changed), so the schedule survives an outage.
+      # A failed request fails the run, so GitHub emails you before the schedule
+      # is switched off.
       - name: Keep this workflow enabled
         if: ${{ !cancelled() && github.event_name == 'schedule' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api --method PUT \
-            "repos/${{ github.repository }}/actions/workflows/supabase-keep-awake.yml/enable" \
-            || echo "Could not re-enable the workflow; it will keep running until GitHub disables it."
+            "repos/${{ github.repository }}/actions/workflows/supabase-keep-awake.yml/enable"

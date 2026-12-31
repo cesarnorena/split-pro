@@ -54,6 +54,6 @@ GitHub keeps workflows off in a new fork. Open the **Actions** tab and press
   repository activity. The workflow's last step calls GitHub's "enable workflow"
   endpoint on each scheduled run to keep itself on. If you ever see it disabled in the
   Actions tab, press **Enable workflow**.
-- GitHub emails you when a scheduled run fails, for example when the password changes or
-  the project is already paused.
+- GitHub emails you when a scheduled run fails, for example when the password changes,
+  the project is already paused, or the workflow could not switch itself back on.
 - The job is skipped when the secret isn't set, so it does nothing in other forks.

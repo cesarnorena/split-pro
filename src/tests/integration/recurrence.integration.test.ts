@@ -58,6 +58,38 @@ describe('recurrence lifecycle', () => {
     },
   );
 
+  it('keeps the cron job when deleting a recurrence fails without the cron.job foreign key', async () => {
+    const { owner, input } = await testScenario();
+    const caller = callerFor(owner.id);
+    await caller.expense.addOrEditExpense({ ...input, cronExpression: '0 0 1 1 *' });
+    const recurrence = await db.expenseRecurrence.findFirstOrThrow();
+    // Managed providers such as Supabase run without this constraint and its cascade.
+    await db.$executeRawUnsafe(
+      'ALTER TABLE "ExpenseRecurrence" DROP CONSTRAINT "ExpenseRecurrence_jobId_fkey"',
+    );
+    await db.$executeRawUnsafe(
+      "CREATE FUNCTION test_reject_delete() RETURNS trigger LANGUAGE plpgsql AS $fn$ BEGIN RAISE EXCEPTION 'rejected'; END $fn$",
+    );
+    await db.$executeRawUnsafe(
+      'CREATE TRIGGER test_reject_delete BEFORE DELETE ON "ExpenseRecurrence" FOR EACH ROW EXECUTE FUNCTION test_reject_delete()',
+    );
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      await expect(
+        caller.expense.deleteRecurrence({ recurrenceId: recurrence.id }),
+      ).rejects.toBeDefined();
+      expect(await db.job.count()).toBe(1);
+      expect(await db.expenseRecurrence.count()).toBe(1);
+    } finally {
+      await db.$executeRawUnsafe('DROP TRIGGER test_reject_delete ON "ExpenseRecurrence"');
+      await db.$executeRawUnsafe('DROP FUNCTION test_reject_delete()');
+      await db.$executeRawUnsafe(
+        'ALTER TABLE "ExpenseRecurrence" ADD CONSTRAINT "ExpenseRecurrence_jobId_fkey" FOREIGN KEY ("jobId") REFERENCES "cron"."job"("jobid") ON DELETE CASCADE ON UPDATE CASCADE',
+      );
+      log.mockRestore();
+    }
+  });
+
   it('duplicates participants and balances, edits the schedule, and stops only when the template is deleted', async () => {
     const { owner, member, input, group } = await testScenario();
     const caller = callerFor(owner.id);

@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { type NewExpenseInput, planExpense } from '../src/split.ts';
+
+const base: NewExpenseInput = {
+  name: 'Groceries',
+  amount: '100.00',
+  currency: 'BRL',
+  paidBy: 1,
+  groupId: 7,
+  category: 'groceries',
+  split: { type: 'equal', userIds: [1, 2] },
+};
+
+const sum = (participants: { amount: string }[]) =>
+  participants.reduce((acc, { amount }) => acc + BigInt(amount), 0n);
+
+describe('planExpense', () => {
+  it('splits equally between the payer and one other person', () => {
+    const { payload, shares } = planExpense(base);
+    assert.deepEqual(payload, {
+      name: 'Groceries',
+      amount: '10000',
+      currency: 'BRL',
+      paidBy: 1,
+      groupId: 7,
+      category: 'groceries',
+      splitType: 'EQUAL',
+      participants: [
+        { userId: 1, amount: '5000' },
+        { userId: 2, amount: '-5000' },
+      ],
+    });
+    assert.deepEqual(shares, [
+      { userId: 1, share: '50.00' },
+      { userId: 2, share: '50.00' },
+    ]);
+  });
+
+  it('gives leftover cents to the first people and still balances to zero', () => {
+    const { payload } = planExpense({
+      ...base,
+      amount: '10',
+      split: { type: 'equal', userIds: [1, 2, 3] },
+    });
+    assert.deepEqual(
+      payload.participants.map(({ amount }) => amount),
+      ['666', '-333', '-333'],
+    );
+    assert.equal(sum(payload.participants), 0n);
+  });
+
+  it('adds the payer when they paid for someone else', () => {
+    const { payload } = planExpense({ ...base, split: { type: 'equal', userIds: [2] } });
+    assert.deepEqual(payload.participants, [
+      { userId: 2, amount: '-10000' },
+      { userId: 1, amount: '10000' },
+    ]);
+  });
+
+  it('supports exact shares', () => {
+    const { payload } = planExpense({
+      ...base,
+      split: {
+        type: 'exact',
+        shares: [
+          { userId: 1, amount: '30' },
+          { userId: 2, amount: 70 },
+        ],
+      },
+    });
+    assert.equal(payload.splitType, 'EXACT');
+    assert.deepEqual(payload.participants, [
+      { userId: 1, amount: '7000' },
+      { userId: 2, amount: '-7000' },
+    ]);
+  });
+
+  it('allows a zero share in an exact split', () => {
+    const { payload } = planExpense({
+      ...base,
+      split: {
+        type: 'exact',
+        shares: [
+          { userId: 1, amount: '0' },
+          { userId: 2, amount: '100' },
+        ],
+      },
+    });
+    assert.deepEqual(payload.participants, [
+      { userId: 1, amount: '10000' },
+      { userId: 2, amount: '-10000' },
+    ]);
+  });
+
+  it('rejects exact shares that do not add up', () => {
+    assert.throws(
+      () =>
+        planExpense({
+          ...base,
+          split: {
+            type: 'exact',
+            shares: [
+              { userId: 1, amount: '30' },
+              { userId: 2, amount: '60' },
+            ],
+          },
+        }),
+      /add up to 90.00 BRL, but the expense is 100.00 BRL/,
+    );
+  });
+
+  it('rejects duplicates, empty splits and solo expenses', () => {
+    assert.throws(
+      () => planExpense({ ...base, split: { type: 'equal', userIds: [1, 1] } }),
+      /only appear once/,
+    );
+    assert.throws(
+      () => planExpense({ ...base, split: { type: 'equal', userIds: [] } }),
+      /at least one/,
+    );
+    assert.throws(
+      () => planExpense({ ...base, split: { type: 'equal', userIds: [1] } }),
+      /at least two people/,
+    );
+    assert.throws(() => planExpense({ ...base, name: '  ' }), /needs a name/);
+  });
+
+  it('never includes an expenseId, so it can only create', () => {
+    assert.equal('expenseId' in planExpense(base).payload, false);
+  });
+
+  it('normalises dates and keeps an optional note', () => {
+    const { payload } = planExpense({
+      ...base,
+      expenseDate: '2026-12-30',
+      note: ' Pão de Açúcar ',
+    });
+    assert.equal(payload.expenseDate, '2026-12-30T12:00:00.000Z');
+    assert.equal(payload.initialComment, 'Pão de Açúcar');
+    assert.throws(() => planExpense({ ...base, expenseDate: 'yesterday' }), /Invalid expense date/);
+  });
+});

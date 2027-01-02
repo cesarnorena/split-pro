@@ -36,7 +36,7 @@
       baseVersion = (lib.importJSON ./package.json).version;
       date = self.lastModifiedDate or "19700101";
       version = "${baseVersion}-unstable-${builtins.substring 0 4 date}-${builtins.substring 4 2 date}-${builtins.substring 6 2 date}";
-      pnpmDepsHash = "sha256-1ocEMyo8PbtrbfgfGhM3zNg/Z7paLkIi7mNMIGRb0Jg=";
+      pnpmDepsHash = "sha256-vU0wQQARUyOhLNDgrLYcbEo6wZmD/ptiYH1CyEG4CgM=";
 
       # nixpkgs keeps meta.doc, because its redirects.json lists the doc's anchors. Out of tree,
       # the doc would be built into the system manual, whose redirect check rejects the unknown

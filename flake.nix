@@ -18,6 +18,7 @@
         root = ./.;
         fileset = lib.fileset.unions [
           ./src
+          ./mcp/src
           ./public
           ./prisma
           ./worker

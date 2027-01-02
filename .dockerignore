@@ -58,5 +58,6 @@ yarn-error.log*
 
 creds
 
-# MCP server package (runs on the user's computer, not in the image)
-mcp
+# MCP server package: the image only needs mcp/src, which /api/mcp imports
+mcp/*
+!mcp/src

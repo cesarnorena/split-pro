@@ -19,7 +19,7 @@ const NON_EXPIRING_SESSION_MS = 100 * 365 * 24 * 60 * 60 * 1000; // 100 years
  * configurable when the key is created) so nothing downstream caches an API-key
  * session beyond the key's lifetime.
  */
-export const createApiContext = async (opts: CreateNextContextOptions) => {
+export const createApiContext = async (opts: Pick<CreateNextContextOptions, 'req'>) => {
   const rawKey = parseApiKeyFromHeaders(opts.req.headers);
   const resolved = await resolveApiKeyUser(db, rawKey);
 

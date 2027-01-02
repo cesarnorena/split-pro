@@ -145,6 +145,10 @@ lets Claude (Claude Code, Claude Desktop or any MCP client) list your groups, ba
 expenses and add new expenses with your API key. See [mcp/README.md](../mcp/README.md) for the
 tools and how to connect it.
 
+The app also serves the same tools at `POST /api/mcp` (Streamable HTTP) for clients that only
+support remote servers, such as custom connectors in Claude on the web and mobile. It takes the
+same API keys as `/api/v1` and never the cookie session.
+
 ## Health checks
 
 Two unauthenticated endpoints outside `/api/v1` (and outside the OpenAPI spec)

@@ -3,11 +3,14 @@
 A small [Model Context Protocol](https://modelcontextprotocol.io) server that lets Claude (or any
 other MCP client) read your SplitPro groups, balances and expenses, and add new expenses for you.
 It wraps SplitPro's public REST API (`/api/v1`, see [docs/API.md](../docs/API.md)) and runs on
-your own computer over stdio. It talks to your SplitPro deployment like any other API client, with
+your own computer over stdio, or as a [remote connector](#claude-on-the-web-and-mobile) served by
+your SplitPro deployment. It talks to your SplitPro deployment like any other API client, with
 your personal API key, so it can only see and do what your account can.
 
-It lives in its own package and has no runtime dependency on the Next.js app, so the app's build
-and deployment are unchanged.
+The local server lives in its own package and has no runtime dependency on the Next.js app. The
+app's `/api/mcp` route (`src/pages/api/mcp.ts`) imports the same tools from `src/`, so a change
+here changes both. Keep the versions of `@modelcontextprotocol/sdk` and `zod` in both
+`package.json` files in step.
 
 ## Tools
 
@@ -137,8 +140,25 @@ Restart Claude Desktop. The SplitPro tools show up in the tools menu of a new ch
 
 ### Claude on the web and mobile
 
-Those connect to remote MCP servers over HTTPS, usually with OAuth. This package is a local
-(stdio) server, so it is not available there yet.
+Those can't start a program on your computer, so SplitPro also serves the same tools itself at
+`https://<your-host>/api/mcp` (stateless Streamable HTTP). There is nothing to build or install;
+your deployment only has to be reachable from the internet on the standard HTTPS port.
+
+1. In SplitPro, open **Account → API keys** and create a key for the connector, ideally with an
+   expiry date.
+2. In Claude, open **Customize → Connectors → + Add → Add custom connector**.
+3. Enter `https://<your-host>/api/mcp`, choose **API key** as the sign-in method, paste the key
+   and send it as a bearer token (`Authorization: Bearer spro_…`).
+4. Turn the connector on in a chat and ask Claude to list your SplitPro groups.
+
+On Team and Enterprise plans only an owner can add a connector, for the whole organization. Don't
+share your personal key that way: everyone using it would act as you.
+
+Keep Claude asking before it uses `splitpro_add_expense`. Revoking the key in SplitPro cuts the
+connector off immediately.
+
+A plain `YYYY-MM-DD` expense date is saved at noon in the server's time zone here, usually UTC,
+rather than your computer's.
 
 ## Development
 

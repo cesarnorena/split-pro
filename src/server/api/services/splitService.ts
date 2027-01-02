@@ -16,7 +16,8 @@ import { isCurrencyCode } from '~/lib/currency';
 import { DEFAULT_CATEGORY } from '~/lib/category';
 import { extractTemplateExpenseId } from '~/lib/cron';
 
-export async function joinGroup(userId: number, publicGroupId: string) {
+/** Adds the user to the group behind a public ID. Joining a group again is a no-op. */
+export const joinGroup = async (userId: number, publicGroupId: string) => {
   const group = await db.group.findUnique({
     where: {
       publicId: publicGroupId,
@@ -24,18 +25,23 @@ export async function joinGroup(userId: number, publicGroupId: string) {
   });
 
   if (!group) {
-    throw new Error('Group not found');
+    throw new TRPCError({ code: 'NOT_FOUND', message: 'Group not found' });
   }
 
-  await db.groupUser.create({
-    data: {
-      groupId: group.id,
-      userId,
-    },
+  await db.$transaction(async (tx) => {
+    const { count } = await tx.groupUser.createMany({
+      data: [{ groupId: group.id, userId }],
+      skipDuplicates: true,
+    });
+
+    // The default split only covers the members it was saved for.
+    if (0 < count) {
+      await tx.groupDefaultSplit.deleteMany({ where: { groupId: group.id } });
+    }
   });
 
   return group;
-}
+};
 
 export async function createExpense(
   {

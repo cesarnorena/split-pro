@@ -14,6 +14,7 @@ import {
   protectedProcedure,
 } from '~/server/api/trpc';
 import { sendGroupSimplifyDebtsToggleNotification } from '~/server/api/services/notificationService';
+import { joinGroup } from '~/server/api/services/splitService';
 import { SplitType } from '@prisma/client';
 import {
   defaultSplitInputSchema,
@@ -130,28 +131,7 @@ export const groupMethods = {
 
   joinGroup: protectedProcedure
     .input(z.object({ groupId: z.string() }))
-    .mutation(async ({ ctx, input }) => {
-      const group = await ctx.db.group.findFirst({
-        where: {
-          publicId: input.groupId,
-        },
-      });
-
-      if (!group) {
-        throw new Error('Group not found');
-      }
-
-      await ctx.db.groupUser.create({
-        data: {
-          groupId: group.id,
-          userId: ctx.session.user.id,
-        },
-      });
-
-      await ctx.db.groupDefaultSplit.deleteMany({ where: { groupId: group.id } });
-
-      return group;
-    }),
+    .mutation(({ ctx, input }) => joinGroup(ctx.session.user.id, input.groupId)),
 
   getGroupDetails: groupBalanceProcedure.query(async ({ input, ctx }) => {
     const group = await ctx.db.group.findUnique({

@@ -28,6 +28,7 @@ import {
 import { Input } from '~/components/ui/input';
 import { LoadingSpinner } from '~/components/ui/spinner';
 import { env } from '~/env';
+import { isGroupInviteUrl } from '~/lib/groupInvite';
 import { VERIFICATION_REQUEST_LIMITED_ERROR } from '~/lib/verificationCode';
 import { getServerAuthSession } from '~/server/auth';
 import { customServerSideTranslations } from '~/utils/i18n/server';
@@ -222,6 +223,9 @@ const Home: NextPage<{
           <div className="mb-10 flex items-center gap-4">
             <LanguageSelector />
           </div>
+          {isGroupInviteUrl(callbackUrl) && (
+            <p className="mb-6 w-[300px] text-center">{t('auth.group_invite')}</p>
+          )}
 
           {isLoadingProviders ? (
             <div className="flex h-[200px] w-[300px] items-center justify-center">

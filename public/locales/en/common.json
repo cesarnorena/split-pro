@@ -153,6 +153,7 @@
   "auth": {
     "continue_with": "Continue with {provider}",
     "email_placeholder": "Enter your email",
+    "group_invite": "You have been invited to join a group. Sign in to continue, and we will create your account if you are new.",
     "no_providers_configured": "No authentication providers configured",
     "no_providers_instructions": "Please configure at least one authentication provider to sign in. See the",
     "otp_sent": "We have sent an email with the OTP. Please check your inbox and click the link in the email to sign in.",
@@ -241,6 +242,8 @@
     "invalid_currency_code": "Invalid currency code {code}",
     "invalid_split": "Adjust who owes this expense before saving.",
     "invite_email_failed": "Failed to send invite email. Check the SMTP configuration.",
+    "invite_link_invalid": "This invite link is not valid. Ask for a new link and try again.",
+    "join_group_failed": "We could not add you to the group. Please open the invite link again.",
     "language_change_failed": "Error changing language",
     "less_than": "File should be less than {size}MB",
     "name_required": "Name is required",
@@ -472,6 +475,7 @@
     "title": "Group outstanding balances"
   },
   "invite_message": {
+    "go_to_groups": "Go to groups",
     "in_splitpro": "in Splitpro",
     "join_to": "Join to",
     "text": "Join to the group and you can add, manage expenses, and track your balances"

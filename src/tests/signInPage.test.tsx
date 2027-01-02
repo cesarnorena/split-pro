@@ -89,3 +89,37 @@ describe('sign-in page, e-mail code request', () => {
     expect(await screen.findByRole('button', { name: 'Send magic link' })).toBeInTheDocument();
   });
 });
+
+describe('sign-in page, group invite', () => {
+  const invite = /You have been invited to join a group/;
+  const renderPage = (callbackUrl?: string) =>
+    renderWithProviders(
+      <SignInPage
+        error=""
+        feedbackEmail=""
+        providers={[emailProvider]}
+        callbackUrl={callbackUrl}
+        oauthAutoRedirect={false}
+      />,
+      { session: null },
+    );
+
+  it.each([
+    '/join-group?groupId=abc',
+    '/es/join-group?groupId=abc',
+    'https://split.example.com/join-group?groupId=abc',
+  ])('explains why to sign in when arriving from %s', (callbackUrl) => {
+    renderPage(callbackUrl);
+
+    expect(screen.getByText(invite)).toBeInTheDocument();
+  });
+
+  it.each([undefined, '', '/balances', '/groups?from=/join-group', 'http://['])(
+    'shows no invite message when the callback is %s',
+    (callbackUrl) => {
+      renderPage(callbackUrl);
+
+      expect(screen.queryByText(invite)).not.toBeInTheDocument();
+    },
+  );
+});
